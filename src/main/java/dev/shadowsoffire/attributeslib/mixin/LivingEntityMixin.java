@@ -100,7 +100,12 @@ public abstract class LivingEntityMixin extends Entity {
             this.useItemRemaining = AttributeEvents.drawSpeed(ths(), usingItem, this.useItemRemaining);
     }
 
-    @ModifyVariable(method = "hurt", at = @At("HEAD"), argsOnly = true)
+    @Inject(method = "hurt", at = @At("HEAD"), cancellable = true)
+    private void zenith_attributes$onAttack(DamageSource source, float amount, CallbackInfoReturnable<Boolean> cir) {
+        if (!AttributeEvents.onLivingAttack(source, ths())) cir.setReturnValue(false);
+    }
+
+    @ModifyVariable(method = "actuallyHurt", at = @At("HEAD"), argsOnly = true)
     private float zenith_attributes$onHurtEvent(float amount, DamageSource source, float amount2) {
         return LivingHurtEvent.EVENT.invoker().onLivingHurt(source, ths(), amount);
     }

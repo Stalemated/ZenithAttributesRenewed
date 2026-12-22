@@ -53,6 +53,7 @@ import org.spongepowered.asm.mixin.injection.invoke.arg.Args;
 import java.util.Objects;
 import java.util.Random;
 
+@SuppressWarnings("resource")
 public class AttributeEvents {
 
     private static boolean canBenefitFromDrawSpeed(ItemStack stack) {
@@ -62,11 +63,9 @@ public class AttributeEvents {
     public static void init(){
         elytra();
         lifeStealOverheal();
-        meleeDamageAttributes();
         apothCriticalStrike();
         breakSpd();
         heal();
-        dodgeMelee();
         dodgeProjectile();
         affixModifiers();
         commands();
@@ -126,10 +125,10 @@ public class AttributeEvents {
      * This event handler manages the Life Steal and Overheal attributes.
      */
     public static void lifeStealOverheal() {
-        LivingHurtEvent.EVENT.register((source, damaged, amount) -> {
+        LivingHurtEvent.EVENT.register(LivingHurtEvent.LOWEST, (source, damaged, amount) -> {
             if (source.getDirectEntity() instanceof LivingEntity attacker && AttributesUtil.isPhysicalDamage(source)) {
                 float lifesteal = (float) attacker.getAttributeValue(ALObjects.Attributes.LIFE_STEAL);
-                float dmg = Math.min(amount, attacker.getHealth());
+                float dmg = Math.min(amount, damaged.getHealth());
                 if (lifesteal > 0.001) {
                     attacker.heal(dmg * lifesteal);
                 }
@@ -145,7 +144,7 @@ public class AttributeEvents {
     }
 
     /**
-     * Recursion guard for {@link #meleeDamageAttributes()}.<br>
+     * Recursion guard for {@link #meleeDamageAttributes(DamageSource, LivingEntity)}.<br>
      * Doesn't need to be ThreadLocal as attack logic is main-thread only.
      */
     private static boolean noRecurse = false;
@@ -159,40 +158,41 @@ public class AttributeEvents {
      * </ul>
      */
 
-    public static void meleeDamageAttributes() {
-        LivingHurtEvent.EVENT.register((source, damaged, amount) -> {
-            if (damaged.level().isClientSide || damaged.isDeadOrDying()) return amount;
-            if (noRecurse) return amount;
-            noRecurse = true;
-            if (source.getDirectEntity() instanceof LivingEntity attacker && AttributesUtil.isPhysicalDamage(source)) {
-                float hpDmg = (float) attacker.getAttributeValue(ALObjects.Attributes.CURRENT_HP_DAMAGE);
-                float fireDmg = (float) attacker.getAttributeValue(ALObjects.Attributes.FIRE_DAMAGE);
-                float coldDmg = (float) attacker.getAttributeValue(ALObjects.Attributes.COLD_DAMAGE);
-                int time = damaged.invulnerableTime;
-                damaged.invulnerableTime = 0;
-                if (hpDmg > 0.001 && AttributesLib.localAtkStrength >= 0.85F) {
-                    damaged.hurt(src(ALObjects.DamageTypes.CURRENT_HP_DAMAGE, attacker), AttributesLib.localAtkStrength * hpDmg * damaged.getHealth());
-                }
-                damaged.invulnerableTime = 0;
-                if (fireDmg > 0.001 && AttributesLib.localAtkStrength >= 0.55F) {
-                    damaged.hurt(src(ALObjects.DamageTypes.FIRE_DAMAGE, attacker), AttributesLib.localAtkStrength * fireDmg);
-                    damaged.setRemainingFireTicks(damaged.getRemainingFireTicks() + (int) (10 * fireDmg));
-                }
-                damaged.invulnerableTime = 0;
-                if (coldDmg > 0.001 && AttributesLib.localAtkStrength >= 0.55F) {
-                    damaged.hurt(src(ALObjects.DamageTypes.COLD_DAMAGE, attacker), AttributesLib.localAtkStrength * coldDmg);
-                    damaged.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, (int) (15 * coldDmg), Mth.floor(coldDmg / 5)));
-                }
-                damaged.invulnerableTime = time;
-                if (damaged.isDeadOrDying()) {
-                    damaged.getCustomData().putBoolean("zenith.killed_by_aux_dmg", true);
-                }
+    public static void meleeDamageAttributes(DamageSource source, LivingEntity damaged) {
+        if (damaged.level().isClientSide || damaged.isDeadOrDying()) return;
+        if (noRecurse) return;
+        noRecurse = true;
+        if (source.getDirectEntity() instanceof LivingEntity attacker && AttributesUtil.isPhysicalDamage(source)) {
+            float hpDmg = (float) attacker.getAttributeValue(ALObjects.Attributes.CURRENT_HP_DAMAGE);
+            float fireDmg = (float) attacker.getAttributeValue(ALObjects.Attributes.FIRE_DAMAGE);
+            float coldDmg = (float) attacker.getAttributeValue(ALObjects.Attributes.COLD_DAMAGE);
+            int time = damaged.invulnerableTime;
+            damaged.invulnerableTime = 0;
+            if (hpDmg > 0.001 && AttributesLib.localAtkStrength >= 0.85F) {
+                damaged.hurt(src(ALObjects.DamageTypes.CURRENT_HP_DAMAGE, attacker), AttributesLib.localAtkStrength * hpDmg * damaged.getHealth());
             }
-            noRecurse = false;
-            return amount;
-        });
+            damaged.invulnerableTime = 0;
+            if (fireDmg > 0.001 && AttributesLib.localAtkStrength >= 0.55F) {
+                damaged.hurt(src(ALObjects.DamageTypes.FIRE_DAMAGE, attacker), AttributesLib.localAtkStrength * fireDmg);
+                damaged.setRemainingFireTicks(damaged.getRemainingFireTicks() + (int) (10 * fireDmg));
+            }
+            damaged.invulnerableTime = 0;
+            if (coldDmg > 0.001 && AttributesLib.localAtkStrength >= 0.55F) {
+                damaged.hurt(src(ALObjects.DamageTypes.COLD_DAMAGE, attacker), AttributesLib.localAtkStrength * coldDmg);
+                damaged.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, (int) (15 * coldDmg), Mth.floor(coldDmg / 5)));
+            }
+            damaged.invulnerableTime = time;
+            if (damaged.isDeadOrDying()) {
+                damaged.getCustomData().putBoolean("zenith.killed_by_aux_dmg", true);
+            }
+        }
+        noRecurse = false;
+    }
 
-
+    public static boolean onLivingAttack(DamageSource source, LivingEntity target) {
+        if (dodgeMelee(source, target)) return false;
+        meleeDamageAttributes(source, target);
+        return true;
     }
 
     private static DamageSource src(ResourceKey<DamageType> type, LivingEntity entity) {
@@ -204,7 +204,7 @@ public class AttributeEvents {
      */
 
     public static void apothCriticalStrike() {
-        LivingHurtEvent.EVENT.register((source, damaged, amount) -> {
+        LivingHurtEvent.EVENT.register(LivingHurtEvent.HIGH, (source, damaged, amount) -> {
             LivingEntity attacker = source.getEntity() instanceof LivingEntity le ? le : null;
             if (attacker == null) return amount;
 
@@ -237,9 +237,7 @@ public class AttributeEvents {
      */
 
     public static void breakSpd() {
-        PlayerEvents.BREAK_SPEED.register(event -> {
-            event.setNewSpeed(event.getOriginalSpeed() * (float) event.getPlayer().getAttributeValue(ALObjects.Attributes.MINING_SPEED));
-        });
+        PlayerEvents.BREAK_SPEED.register(event -> event.setNewSpeed(event.getOriginalSpeed() * (float) event.getPlayer().getAttributeValue(ALObjects.Attributes.MINING_SPEED)));
     }
 
     /**
@@ -247,9 +245,9 @@ public class AttributeEvents {
      */
 
     public static void heal() {
-        LivingHealEvent.EVENT.register((entity, amount) -> {
-            if (!(entity instanceof Player player)) return amount;
-            float factor = (float) player.getAttributeValue(ALObjects.Attributes.HEALING_RECEIVED);
+        LivingHealEvent.EVENT.register(LivingHealEvent.HIGH, (entity, amount) -> {
+            if (!(entity instanceof LivingEntity living)) return amount;
+            float factor = (float) living.getAttributeValue(ALObjects.Attributes.HEALING_RECEIVED);
             return (amount * factor);
         });
     }
@@ -296,25 +294,22 @@ public class AttributeEvents {
     /**
      * Handles {link ALObjects#DODGE_CHANCE} for melee attacks.
      */
-    public static void dodgeMelee() {
-        LivingHurtEvent.EVENT.register((source, damaged, amount) -> {
-            if (damaged.level().isClientSide) return amount;
-            Entity attacker = source.getDirectEntity();
-            if (attacker instanceof LivingEntity) {
-                if (!(damaged.getAttributes().hasAttribute(ALObjects.Attributes.DODGE_CHANCE))) return amount;
-                double atkRangeSqr = attacker instanceof Player p ? getReach(p) * getReach(p) : getAttackReachSqr(attacker, damaged);
-                if (attacker.distanceToSqr(damaged) <= atkRangeSqr && isDodging(damaged)) {
-                    onDodge(damaged);
-                    return 0f;
-                }
+    public static boolean dodgeMelee(DamageSource source, LivingEntity damaged) {
+        if (damaged.level().isClientSide) return false;
+        Entity attacker = source.getDirectEntity();
+        if (attacker instanceof LivingEntity) {
+            if (!(damaged.getAttributes().hasAttribute(ALObjects.Attributes.DODGE_CHANCE))) return false;
+            double atkRangeSqr = attacker instanceof Player p ? getReach(p) * getReach(p) : getAttackReachSqr(attacker, damaged);
+            if (attacker.distanceToSqr(damaged) <= atkRangeSqr && isDodging(damaged)) {
+                onDodge(damaged);
+                return true;
             }
-            return amount;
-        });
+        }
+        return false;
     }
 
     private static double getReach(Player entity) {
-        double range = entity.getAttributeValue(ReachEntityAttributes.ATTACK_RANGE);
-        return range == 0 ? 0 : range + (entity.isCreative() ? 3 : 0);
+        return MeleeReach.forPlayer(entity.getAttributeValue(ReachEntityAttributes.ATTACK_RANGE), entity.isCreative());
     }
     /**
      * Handles {link ALObjects#DODGE_CHANCE} for projectiles.
@@ -338,7 +333,7 @@ public class AttributeEvents {
      * Random used for dodge calculations.<br>
      * This random is seeded with the target entity's tick count before use.
      */
-    private static Random dodgeRand = new Random();
+    private static final Random dodgeRand = new Random();
     /**
      * Computes the dodge random seed for the entity. This seed is only unique for the current tick, so that
      * multiple damage instances in the same tick are all dodged.
@@ -380,7 +375,7 @@ public class AttributeEvents {
 
     public static void affixModifiers() {
         ModifyItemAttributeModifiersCallback.EVENT.register((stack, slot, attributeModifiers) -> {
-            boolean hasBaseAD = attributeModifiers.get(Attributes.ATTACK_DAMAGE).stream().filter(m -> ((IFormattableAttribute) Attributes.ATTACK_DAMAGE).getBaseUUID().equals(m.getId())).findAny().isPresent();
+            boolean hasBaseAD = attributeModifiers.get(Attributes.ATTACK_DAMAGE).stream().anyMatch(m -> ((IFormattableAttribute) Attributes.ATTACK_DAMAGE).getBaseUUID().equals(m.getId()));
             if (hasBaseAD) {
                 boolean hasBaseAR = false;
                 if (attributeModifiers.containsKey(ReachEntityAttributes.REACH))

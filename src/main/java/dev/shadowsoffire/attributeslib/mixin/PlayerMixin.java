@@ -26,7 +26,7 @@ public class PlayerMixin {
         return original || target.getCustomData().getBoolean("zenith.killed_by_aux_dmg");
     }
 
-    @ModifyVariable(method = "hurt", at = @At("HEAD"), argsOnly = true)
+    @ModifyVariable(method = "actuallyHurt", at = @At("HEAD"), argsOnly = true)
     private float zenith_attributes$onHurt(float amount, DamageSource source, float amount2) {
         return LivingHurtEvent.EVENT.invoker().onLivingHurt(source, (LivingEntity) (Object) this, amount);
     }
