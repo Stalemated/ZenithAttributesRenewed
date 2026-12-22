@@ -95,6 +95,13 @@ dependencies {
 
 	//Artifacts (They register attributes to their items that work differently than normal)
 	modCompileOnly ("curse.maven:artifacts-312353:${project.artifacts_id}")
+
+	testImplementation "org.junit.jupiter:junit-jupiter:5.10.2"
+	testRuntimeOnly "org.junit.platform:junit-platform-launcher:1.10.2"
+}
+
+test {
+	useJUnitPlatform()
 }
 
 loom {
