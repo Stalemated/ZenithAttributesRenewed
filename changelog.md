@@ -1,4 +1,19 @@
 
+## 1.1.0
+* Fix hits on players being processed twice, which rolled crits (and every other on-hit effect) two times per hit
+* Fix melee hits from players never being dodged unless the attacker had bonus attack range
+* Fix critical hits ignoring melee dodge chance
+* Fix life steal and overheal ignoring critical hit damage and being capped by the attacker's health instead of the target's
+* Fix healing received only working on players, it now affects every living entity
+* Life steal and overheal no longer trigger on blocked hits or hits ignored by iframes
+* Fix heal and hurt events stopping at the first listener, so effects from other mods (like Zenith) now stack properly
+
+## 1.0.3
+### Fixes:
+* Fixed support for displaying sharpness in the attributes screen
+
+### Additions:
+* Added support for puffish skills's attributes added from skills + prominent for the icon shown
 
 ## 1.0.2
 * Added attribute display and calculation compatibility with Spell Power's enchants that boost spell power, spell crit chance, spell crit damage and spell haste
